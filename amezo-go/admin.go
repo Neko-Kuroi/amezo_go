@@ -5,6 +5,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -491,36 +492,24 @@ func adminDoSetLock(folder, res string, on bool) (bool, string) {
 }
 
 // adminParseDateInLine は投稿日文字列をエポック秒にする。取れなければ ok=false。
-// Python 版 DATE_RE と同じく、各単位の直前の数字を読む。
+// Python 版 DATE_RE と同じ正規表現で読む。「単位の直前の数字」方式だと
+// 「投稿日」の「日」に引っかかって常に失敗する。
+var adminDateRe = regexp.MustCompile(`(\d{4})年(\d{2})月(\d{2})日\([^)]+\)(\d{2})時(\d{2})分(\d{2})秒`)
+
 func adminParseDateInLine(line string) (int64, bool) {
-	numBefore := func(unit string) (int, bool) {
-		pos := strings.Index(line, unit)
-		if pos < 0 {
-			return 0, false
-		}
-		start := pos
-		for start > 0 && line[start-1] >= '0' && line[start-1] <= '9' {
-			start--
-		}
-		if start == pos {
-			return 0, false
-		}
-		n, err := strconv.Atoi(line[start:pos])
+	m := adminDateRe.FindStringSubmatch(line)
+	if m == nil {
+		return 0, false
+	}
+	nums := make([]int, 6)
+	for i := 0; i < 6; i++ {
+		n, err := strconv.Atoi(m[i+1])
 		if err != nil {
 			return 0, false
 		}
-		return n, true
+		nums[i] = n
 	}
-	year, ok1 := numBefore("年")
-	month, ok2 := numBefore("月")
-	day, ok3 := numBefore("日")
-	hour, ok4 := numBefore("時")
-	min, ok5 := numBefore("分")
-	sec, ok6 := numBefore("秒")
-	if !(ok1 && ok2 && ok3 && ok4 && ok5 && ok6) {
-		return 0, false
-	}
-	return jstToEpoch(year, month, day, hour, min, sec), true
+	return jstToEpoch(nums[0], nums[1], nums[2], nums[3], nums[4], nums[5]), true
 }
 
 func adminDoDelete(folder, res string, nums []int) (bool, string) {

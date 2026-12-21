@@ -82,6 +82,8 @@ func runCGI(scriptBase string) int {
 			return handleAdmin(req)
 		case "jump":
 			return handleJump(req)
+		case "api":
+			return handleAPI(req)
 		}
 		return &response{status: 404, body: "Not Found"}
 	}()

@@ -141,11 +141,9 @@ func loadSecret(path string) []byte {
 			}
 		}
 	}
-	if readSecretKey(path) == nil {
-		// 壊れた鍵ファイルは置き換える
-		writeFileString(path, data)
-		chmodFile(path, 0o600)
-	}
+	// 壊れた鍵ファイルは置き換えない (Python 版 load_secret と同じ)。
+	// 勝手に鍵を変えると、投稿済みの中継リンクやトリップが全部変わってしまう。
+	// 読めなければ nil を返して止め、壊れたファイルは手で直せるよう残す。
 	return readSecretKey(path)
 }
 

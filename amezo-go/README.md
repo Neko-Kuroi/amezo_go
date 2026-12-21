@@ -47,7 +47,7 @@ sh archive.sh --restore main o260101000000   # 平文に戻す
 外部の Web サーバから CGI として呼ぶこともできます。
 
 ```sh
-./amezo --cgi amezo   # / dai / admin / jump も同じ
+./amezo --cgi amezo   # / dai / admin / jump / api も同じ
 ```
 
 ## 設定
@@ -61,6 +61,7 @@ go test .                        # 関数レベルの単体テスト (暗号ベ�
 python3 tests/port_test.py       # 結合テスト (サーバを立てて一通り)
 python3 tests/archive_test.py    # archive のテスト
 python3 tests/interop_test.py    # Python 版との相互運用テスト
+python3 tests/api_test.py        # JSON API / RSS の結合テスト
 ```
 
 ## ファイル構成
@@ -71,6 +72,7 @@ python3 tests/interop_test.py    # Python 版との相互運用テスト
 | `server.go` | HTTP サーバ、配信の許可リスト、cloudflared トンネル |
 | `post.go` / `regen.go` | 投稿処理、板 index の再生成 |
 | `dai.go` / `jump.go` / `admin.go` | 板一覧、中継ページ、管理画面 |
+| `api.go` | 読み取り専用 JSON API (`/api.cgi`) と全体用 RSS (`rss.xml` / `updates.xml`)。鍵つきスレッドの本文は出さない |
 | `archive.go` | 過去ログの gzip 圧縮 |
 | `core.go` / `config.go` / `crypto.go` / `util.go` | 共通部品、設定、暗号、土台 |
 

@@ -15,3 +15,6 @@ keys.txt
 main/
 zatsu/
 test/
+rss.xml
+updates.xml
+.rss.lock

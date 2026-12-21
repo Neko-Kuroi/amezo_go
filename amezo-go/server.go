@@ -19,8 +19,8 @@ import (
 
 var verbose bool
 
-var allowedCGI = []string{"amezo", "dai", "admin", "jump"}
-var staticRootFiles = []string{"/", "/index.html", "/style.css", "/hide.js", "/ad.html"}
+var allowedCGI = []string{"amezo", "dai", "admin", "jump", "api"}
+var staticRootFiles = []string{"/", "/index.html", "/style.css", "/hide.js", "/ad.html", "/rss.xml", "/updates.xml"}
 
 const maxPostBytesServer = 65536
 
@@ -282,6 +282,8 @@ func dispatchCGI(name string, req *request, w http.ResponseWriter, headOnly bool
 			return handleAdmin(req)
 		case "jump":
 			return handleJump(req)
+		case "api":
+			return handleAPI(req)
 		}
 		return nil
 	}()
@@ -371,6 +373,8 @@ func routeHandler(w http.ResponseWriter, r *http.Request) {
 			ctype = "text/css"
 		case endsWithP(".js", path):
 			ctype = "text/javascript"
+		case endsWithP(".xml", path):
+			ctype = "application/rss+xml; charset=UTF-8"
 		}
 		data, err := os.ReadFile(path)
 		if err != nil {

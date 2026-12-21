@@ -120,5 +120,50 @@ func TestUnit(t *testing.T) {
 	chkEq(t, "ip-unit IPv4", ipUnit("192.168.0.1"), "192.168.0.1")
 	chk(t, "ip-valid", ipValidP("127.0.0.1") && ipValidP("::1") && !ipValidP("999.1.1.1") && !ipValidP("example"), "")
 
+	// ---- followup: 壊れた鍵ファイル / jump 表記 / 不正ポート ----
+	writeFileString(appPath("broken_secret.txt"), "not-a-key\n")
+	chk(t, "鍵: 壊れた鍵ファイルは置き換えず nil", loadSecret(appPath("broken_secret.txt")) == nil, "")
+	if s, ok := readFileString(appPath("broken_secret.txt")); ok {
+		chkEq(t, "鍵: 壊れた鍵ファイルは残る", s, "not-a-key\n")
+	}
+	k1 := loadSecret(appPath("new_secret.txt"))
+	chk(t, "鍵: 無ければ作る (32バイト)", len(k1) == 32, "")
+	chk(t, "鍵: 作った鍵を読み直せる", string(loadSecret(appPath("new_secret.txt"))) == string(k1), "")
+	chkEq(t, "jump: 単引用符は &#039;", jumpEscape("a'b\"c"), "a&#039;b&quot;c")
+	chkEq(t, "jump: 通常ホスト", parseHost("https://example.com/path"), "example.com")
+	chkEq(t, "jump: ポート付き", parseHost("https://example.com:8080/"), "example.com")
+	chkEq(t, "jump: 不正ポートは空", parseHost("https://example.com:abc/"), "")
+	chkEq(t, "jump: 大きすぎるポートは空", parseHost("https://example.com:99999/"), "")
+	chkEq(t, "jump: IPv6", parseHost("https://[::1]:8080/"), "[::1]")
+	chkEq(t, "jump: IPv6 不正ポートは空", parseHost("https://[::1]:abc/"), "")
+
+	// ---- API / RSS: レス行の解析 ----
+	line1 := "<html><head><title>題名 </title></head><body><dl><dt>1" +
+		"<font size=+2 color=red><b>題名 </b></font>投稿者：" +
+		"<font color=forestgreen><b>名無し◆AbCdEfGhIj </b></font>" +
+		"<font size=-1 class=\"meta\" data-id=\"XYZ12345\" data-trip=\"AbCdEfGhIj\">" +
+		"　投稿日：2026年12月20日(日)21時54分12秒 ID:XYZ12345</font>" +
+		"<br><dd>本文&amp;テスト<br>2行目 </dl>\n"
+	p := parseResLine(line1)
+	chk(t, "api: レス番号", p != nil && p.Num == 1, "")
+	chk(t, "api: 名前からトリップを分ける", p != nil && p.Name == "名無し" && p.Trip != nil && *p.Trip == "AbCdEfGhIj", "")
+	chk(t, "api: ID", p != nil && p.ID != nil && *p.ID == "XYZ12345", "")
+	chk(t, "api: 日時 ISO", p != nil && p.DateISO != nil && *p.DateISO == "2026-12-20T21:54:12+09:00", "")
+	chk(t, "api: 本文テキスト", p != nil && p.BodyText == "本文&テスト\n2行目", "")
+	chk(t, "api: 形の違う行は nil", parseResLine("<form action=\"x\">") == nil, "")
+	chkEq(t, "api: XML エスケープ", xmlEscape("<a>&\"'"), "&lt;a&gt;&amp;&quot;&apos;")
+
+	// ---- 管理画面の日付パース (「投稿日」の「日」に引っかからない) ----
+	if v, ok := adminParseDateInLine("　投稿日：2026年12月20日(日)21時54分12秒 ID:XYZ"); ok {
+		chk(t, "admin日付: 読める", v == jstToEpoch(2026, 12, 20, 21, 54, 12), fmt.Sprint(v))
+	} else {
+		chk(t, "admin日付: 読める", false, "ok=false")
+	}
+	if _, ok := adminParseDateInLine("日付の無い行"); ok {
+		chk(t, "admin日付: 無ければ失敗", false, "")
+	} else {
+		chk(t, "admin日付: 無ければ失敗", true, "")
+	}
+
 	t.Logf("== OK %d / NG %d", okCount, ngCount)
 }

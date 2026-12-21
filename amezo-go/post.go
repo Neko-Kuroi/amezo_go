@@ -426,6 +426,9 @@ func amezoMain(req *request) {
 		postWrite(folder, res, subj, name, comm, trip, postID, dateStr, form)
 	}
 	indexName, _ := regenIndex(folder, page, reloadFlag, true)
+	if page == 1 && !reloadFlag {
+		maybeRefreshFeeds() // 全体用 RSS (間隔判定つき。失敗しても投稿は止めない)
+	}
 	redirectResponse(folder, indexName)
 }
 

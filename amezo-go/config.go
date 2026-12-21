@@ -21,6 +21,9 @@ var (
 	maxThreads          = 200
 	jumpEnabled         = true
 	archiveQuietSeconds = 600
+	apiEnabled          = true
+	rssEnabled          = true
+	rssInterval         = 300
 	kakoFile            = "kako.html"
 	kakoList            = "kako.txt"
 	kakoSep             = "<>"
@@ -84,6 +87,9 @@ func configSchema() []configSpec {
 		{"TRUSTED_PROXIES", "ips", []string{"127.0.0.1", "::1"}, 0, 16},
 		{"JUMP_ENABLED", "bool", true, 0, 1},
 		{"ARCHIVE_QUIET_SECONDS", "int", 600, 0, 604800},
+		{"API_ENABLED", "bool", true, 0, 1},
+		{"RSS_ENABLED", "bool", true, 0, 1},
+		{"RSS_INTERVAL", "int", 300, 0, 86400},
 	}
 }
 
@@ -347,6 +353,12 @@ func loadConfig() {
 			jumpEnabled = val.(bool)
 		case "ARCHIVE_QUIET_SECONDS":
 			archiveQuietSeconds = val.(int)
+		case "API_ENABLED":
+			apiEnabled = val.(bool)
+		case "RSS_ENABLED":
+			rssEnabled = val.(bool)
+		case "RSS_INTERVAL":
+			rssInterval = val.(int)
 		}
 	}
 	if fileRegularP(appPath("config.php")) {
