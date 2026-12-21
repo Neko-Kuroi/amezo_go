@@ -1,8 +1,9 @@
-# amezo_go 追従パッチ (followup + API/RSS)
-# 前提: Neko-Kuroi/amezo_go HEAD 8f4b2ce、リポジトリのルートで当てる
+# amezo_go 追従パッチ (followup + API/RSS + 管理画面の日付パース修正)
+# 前提: Neko-Kuroi/amezo_go HEAD 5f5b9f8 (2026-12-21確認。本体は8f4b2ceのまま、旧パッチファイル追加のみ)、リポジトリのルートで当てる
 # 使い方: git apply amezo-go-followup-api.patch
 # 内容: style.css pager行 / 壊れた鍵ファイルを置き換えない / jump単引用符&#039;と不正ポート /
-#       読み取り専用JSON API (api.go) / 全体用RSS 2本 / API_ENABLED・RSS_ENABLED・RSS_INTERVAL設定 / テスト追加
+#       読み取り専用JSON API (api.go) / 全体用RSS 2本 / API_ENABLED・RSS_ENABLED・RSS_INTERVAL設定 /
+#       管理画面の日付パースをPython版DATE_REと同じ正規表現に / テスト追加
 
 diff --git a/amezo-go/.gitignore b/amezo-go/.gitignore
 index 92630ae..2dfd753 100644
@@ -44,11 +45,73 @@ index 2ee08fd..7fe85be 100644
  | `archive.go` | 過去ログの gzip 圧縮 |
  | `core.go` / `config.go` / `crypto.go` / `util.go` | 共通部品、設定、暗号、土台 |
  
+diff --git a/amezo-go/admin.go b/amezo-go/admin.go
+index 59d323d..58cd24e 100644
+--- a/amezo-go/admin.go
++++ b/amezo-go/admin.go
+@@ -5,6 +5,7 @@ package main
+ import (
+ 	"fmt"
+ 	"os"
++	"regexp"
+ 	"sort"
+ 	"strconv"
+ 	"strings"
+@@ -491,36 +492,24 @@ func adminDoSetLock(folder, res string, on bool) (bool, string) {
+ }
+ 
+ // adminParseDateInLine は投稿日文字列をエポック秒にする。取れなければ ok=false。
+-// Python 版 DATE_RE と同じく、各単位の直前の数字を読む。
++// Python 版 DATE_RE と同じ正規表現で読む。「単位の直前の数字」方式だと
++// 「投稿日」の「日」に引っかかって常に失敗する。
++var adminDateRe = regexp.MustCompile(`(\d{4})年(\d{2})月(\d{2})日\([^)]+\)(\d{2})時(\d{2})分(\d{2})秒`)
++
+ func adminParseDateInLine(line string) (int64, bool) {
+-	numBefore := func(unit string) (int, bool) {
+-		pos := strings.Index(line, unit)
+-		if pos < 0 {
+-			return 0, false
+-		}
+-		start := pos
+-		for start > 0 && line[start-1] >= '0' && line[start-1] <= '9' {
+-			start--
+-		}
+-		if start == pos {
+-			return 0, false
+-		}
+-		n, err := strconv.Atoi(line[start:pos])
++	m := adminDateRe.FindStringSubmatch(line)
++	if m == nil {
++		return 0, false
++	}
++	nums := make([]int, 6)
++	for i := 0; i < 6; i++ {
++		n, err := strconv.Atoi(m[i+1])
+ 		if err != nil {
+ 			return 0, false
+ 		}
+-		return n, true
+-	}
+-	year, ok1 := numBefore("年")
+-	month, ok2 := numBefore("月")
+-	day, ok3 := numBefore("日")
+-	hour, ok4 := numBefore("時")
+-	min, ok5 := numBefore("分")
+-	sec, ok6 := numBefore("秒")
+-	if !(ok1 && ok2 && ok3 && ok4 && ok5 && ok6) {
+-		return 0, false
++		nums[i] = n
+ 	}
+-	return jstToEpoch(year, month, day, hour, min, sec), true
++	return jstToEpoch(nums[0], nums[1], nums[2], nums[3], nums[4], nums[5]), true
+ }
+ 
+ func adminDoDelete(folder, res string, nums []int) (bool, string) {
 diff --git a/amezo-go/amezo_test.go b/amezo-go/amezo_test.go
-index 18f530a..058bebb 100644
+index 18f530a..76f13d1 100644
 --- a/amezo-go/amezo_test.go
 +++ b/amezo-go/amezo_test.go
-@@ -120,5 +120,38 @@ func TestUnit(t *testing.T) {
+@@ -120,5 +120,50 @@ func TestUnit(t *testing.T) {
  	chkEq(t, "ip-unit IPv4", ipUnit("192.168.0.1"), "192.168.0.1")
  	chk(t, "ip-valid", ipValidP("127.0.0.1") && ipValidP("::1") && !ipValidP("999.1.1.1") && !ipValidP("example"), "")
  
@@ -84,6 +147,18 @@ index 18f530a..058bebb 100644
 +	chk(t, "api: 本文テキスト", p != nil && p.BodyText == "本文&テスト\n2行目", "")
 +	chk(t, "api: 形の違う行は nil", parseResLine("<form action=\"x\">") == nil, "")
 +	chkEq(t, "api: XML エスケープ", xmlEscape("<a>&\"'"), "&lt;a&gt;&amp;&quot;&apos;")
++
++	// ---- 管理画面の日付パース (「投稿日」の「日」に引っかからない) ----
++	if v, ok := adminParseDateInLine("　投稿日：2026年12月20日(日)21時54分12秒 ID:XYZ"); ok {
++		chk(t, "admin日付: 読める", v == jstToEpoch(2026, 12, 20, 21, 54, 12), fmt.Sprint(v))
++	} else {
++		chk(t, "admin日付: 読める", false, "ok=false")
++	}
++	if _, ok := adminParseDateInLine("日付の無い行"); ok {
++		chk(t, "admin日付: 無ければ失敗", false, "")
++	} else {
++		chk(t, "admin日付: 無ければ失敗", true, "")
++	}
 +
  	t.Logf("== OK %d / NG %d", okCount, ngCount)
  }
